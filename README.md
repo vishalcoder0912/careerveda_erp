@@ -62,8 +62,7 @@ Current spreadsheet ID: `126mjg-tIKT7hUbDJR7sIwFdb6g2zTlSIcpGSQY5TnHE`. It conta
 Backend `.env` variables:
 
 ```env
-GOOGLE_SHEETS_SPREADSHEET_ID=126mjg-tIKT7hUbDJR7sIwFdb6g2zTlSIcpGSQY5TnHE
-GOOGLE_SHEETS_SHEET_NAME=overview
+
 
 # Choose ONE credential method:
 GOOGLE_SERVICE_ACCOUNT_BASE64=<base64 of the service-account JSON>
