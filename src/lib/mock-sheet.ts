@@ -64,18 +64,45 @@ function stateOf(status:string, calling:string, date:string) {
   if(c==="booked"&&date) return "Booked (completion unknown)";
   return "Not recorded";
 }
+// The canonical workbook has a serial number followed by 15 editable fields.
+export const SHEET9_HEADERS = ["S.No","Name","Phn no","Email id","Course","Month","Calling date","Message","Calling status","Calling remark","Booked Date","Time slot","Interview status","Pending/cancellation reason","Feedback","CV received"] as const;
+function mockHeaderKey(value:string) {
+  return headerKey(String(value??"").replace(/&(?:nbsp|#160|#x20|#32);/gi," "));
+}
+export function detectMockColumns(row:string[]): Partial<Record<Field,number>> {
+  const keys=row.map(mockHeaderKey);
+  const result:Partial<Record<Field,number>>={};
+  for(const field of fieldNames){
+    const matches=keys.map((key,i)=>fields[field].some(alias=>headerKey(alias)===key)?i:-1).filter(i=>i>=0);
+    if(matches.length===1) result[field]=matches[0];
+  }
+  return result;
+}
+export function inspectMockHeaders(rows:string[][]) {
+  // Report only recognized schema labels, not arbitrary private cell contents.
+  let best={rowNumber:0,matchedFields:[] as string[],columns:0};
+  for(const [index,row] of rows.entries()){
+    const matchedFields=Object.keys(detectMockColumns(row));
+    if(matchedFields.length>best.matchedFields.length) best={rowNumber:index+1,matchedFields,columns:row.length};
+  }
+  return best;
+}
+function sheet9Header(row:string[], mapping:Partial<Record<Field,number>>):boolean {
+  const keys=row.map(mockHeaderKey);
+  return keys.some(key=>["sno","serialno","srno","slno","serialnumber"].includes(key))
+    && mapping.name!==undefined && mapping.phone!==undefined
+    && mapping.course!==undefined && mapping.month!==undefined
+    && Object.keys(mapping).length>=8;
+}
 export function parseMockSheet(sheetName:string, rows:string[][]) {
   const records:MockRecord[]=[];
   let mapping:Partial<Record<Field,number>>|undefined;
   let headerCount=0,skipped=0,headerRow=0;
   for(const [index,row] of rows.entries()){
     if(!row.some(v=>v.trim())) continue;
-    const keys=row.map(value=>headerKey(value.replace(/&(?:nbsp|#160|#x20|#32);/gi," ")));
-    const next:Partial<Record<Field,number>>={};
-    for(const field of fieldNames){
-      const matches=keys.map((key,i)=>fields[field].some(alias=>headerKey(alias)===key)?i:-1).filter(i=>i>=0);
-      if(matches.length===1) next[field]=matches[0];
-    }
+    const keys=row.map(mockHeaderKey);
+    const next=detectMockColumns(row);
+    if(sheet9Header(row,next)){mapping=next;headerRow=index+1;headerCount++;continue;}
     const explicitMock=keys.some(key=>/^(hr)?mock(interview)?(date|status|score|feedback|interviewer|id)$/.test(key));
     const outreach=next.course!==undefined&&next.month!==undefined&&next.callingStatus!==undefined&&(next.status!==undefined||next.date!==undefined);
     const mockTab=/mock/i.test(sheetName);
@@ -140,6 +167,5 @@ export function summarizeMockRecords(records:MockRecord[]) {
 }
 
 export function resolveMockColumn(headers:string[], field:MockField) {
-  const matches=headers.map((value,index)=>fields[field].some(alias=>headerKey(alias)===headerKey(value.replace(/&(?:nbsp|#160|#x20|#32);/gi," ")))?index:-1).filter(index=>index>=0);
-  return matches.length===1?matches[0]!:-1;
+  return detectMockColumns(headers)[field]??-1;
 }

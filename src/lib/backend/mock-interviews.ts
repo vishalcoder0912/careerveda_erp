@@ -4,7 +4,7 @@ import { assertAdmin } from "./guards";
 import { withSecurity, requireSameOrigin } from "./security";
 import { z } from "zod";
 import { listSheetTabs, readMockInterviewWorkbook, editMockInterviewCell } from "./google-sheets";
-import { parseMockSheet, uniqueMockRecords, summarizeMockRecords, mockFieldNames, type MockField } from "@/lib/mock-sheet";
+import { parseMockSheet, inspectMockHeaders, uniqueMockRecords, summarizeMockRecords, mockFieldNames, type MockField } from "@/lib/mock-sheet";
 type AuthContext = { user?: SessionUser; userId?: string };
 export const listAdminMockSheets = createServerFn({method:"GET"}).middleware([requireAuth]).handler(withSecurity(async ({context}:{context:AuthContext})=>{
   assertAdmin(await requireSessionProfile(context));
@@ -18,7 +18,7 @@ export const getAdminMockInterviews = createServerFn({method:"GET"}).middleware(
   const parsed=tabs.map(tab=>({tab,parsed:parseMockSheet(tab.sheetName,tab.rows)}));
   const relevant=parsed.filter(item=>Boolean(data.sheetName) || item.parsed.headerCount>0 || /mock/i.test(item.tab.sheetName));
   const records=uniqueMockRecords(relevant.flatMap(item=>item.parsed.records));
-  return {records, summary:summarizeMockRecords(records), sources:relevant.map(({tab,parsed})=>({sheetName:tab.sheetName,basicFilter:tab.basicFilter,filterViews:tab.filterViews,headerCount:parsed.headerCount,skipped:parsed.skipped,rows:parsed.records.length})), scannedTabs:tabs.length, generatedAt:new Date().toISOString()};
+  return {records, summary:summarizeMockRecords(records), sources:relevant.map(({tab,parsed})=>({sheetName:tab.sheetName,basicFilter:tab.basicFilter,filterViews:tab.filterViews,headerCount:parsed.headerCount,headerDiagnostic:inspectMockHeaders(tab.rows),rawRows:tab.rows.length,nonblankRows:tab.rows.filter(row=>row.some(cell=>cell.trim())).length,maxColumns:tab.rows.reduce((max,row)=>Math.max(max,row.length),0),skipped:parsed.skipped,rows:parsed.records.length})), scannedTabs:tabs.length, generatedAt:new Date().toISOString()};
 }));
 
 import { logActivity } from "./activity";

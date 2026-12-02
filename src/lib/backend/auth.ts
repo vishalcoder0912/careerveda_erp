@@ -260,10 +260,11 @@ export const logoutFn = createServerFn({ method: "POST" }).handler(
   }),
 );
 
-export async function requireSessionProfile(context: { user?: SessionUser; userId?: string }) {
-  if (context.user) return context.user;
-  if (!context.userId) throw new AppError("Unauthorized", 401);
-  const user = await getUserById(context.userId);
+export async function requireSessionProfile(context: { user?: SessionUser | { id: string }; userId?: string }) {
+  if (context.user && "email" in context.user) return context.user as SessionUser;
+  const id = context.userId ?? ("id" in (context.user ?? {}) ? (context.user as { id: string }).id : undefined);
+  if (!id) throw new AppError("Unauthorized", 401);
+  const user = await getUserById(id);
   if (!user || user.active === false) throw new AppError("Unauthorized", 401);
   return toSessionUser(user);
 }

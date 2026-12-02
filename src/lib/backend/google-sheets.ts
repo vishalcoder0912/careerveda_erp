@@ -620,6 +620,7 @@ export function isCandidateIntakeTab(sheetName: string, headers: string[] = []):
   if (headers.some((header) => ["assignment id", "share id"].includes(normalizeHeader(header)))) {
     return false;
   }
+  if (["Name", "Phn no", "Course", "Month", "Calling status", "Interview status"].every(label => headers.some(header => normalizeHeader(header) === normalizeHeader(label)))) return true;
   if (["Customer Name", "Customer Email"].every((label) => findHeaderIndex(headers, label) >= 0)) {
     return true;
   }
@@ -637,7 +638,7 @@ function candidateTableFromIntake(
 ): { headers: string[]; rows: SheetRow[] } {
   const name = findHeaderIndex(table.headers, "Name");
   const email = findHeaderIndex(table.headers, "Email");
-  const phone = findHeaderIndex(table.headers, "Phone");
+  const phone = findHeaderIndex(table.headers, "Phone") >= 0 ? findHeaderIndex(table.headers, "Phone") : findHeaderIndex(table.headers, "Phn no");
   const course = findHeaderIndex(table.headers, "Course");
   const month = findHeaderIndex(table.headers, "Month");
   const hasHeader = [name, email, phone, course, month].some((index) => index >= 0);
@@ -647,10 +648,10 @@ function candidateTableFromIntake(
   const indexes = hasHeader ? [name, email, phone, course, month] : [0, 1, 2, 3, 4];
 
   return {
-    headers: ["Name", "Email", "Phone", "Role", "Month"],
+    headers: ["Name", "Email", "Phone", "Role", "Month", "Mock Date", "Mock Feedback", "Mock Status"],
     rows: sourceRows.map((row) => ({
       rowNumber: row.rowNumber,
-      values: indexes.map((index) => (index >= 0 ? row.values[index] ?? "" : "")),
+      values: [...indexes, ...["Booked Date", "Feedback", "Interview status"].map(label => findHeaderIndex(table.headers, label))].map((index) => (index >= 0 ? row.values[index] ?? "" : "")),
     })),
   };
 }
@@ -839,7 +840,7 @@ export async function getPipelineOverview(
       !isCandidatePipelineHeaders(normalizedCandidateTable.headers)
     ) {
       throw new Error(
-        `The "${requestedSheet}" tab is not a candidate pipeline. Choose a tab with Name and Mock Status columns.`,
+        `The "${requestedSheet}" tab is not a candidate pipeline. Choose a candidate master or HR intake tab with recognized identity and interview columns.`,
       );
     }
 
@@ -1106,7 +1107,7 @@ export async function getPipelineOverview(
           applications,
         };
       })
-      .filter((candidate) => Boolean(candidate.candidateId || candidate.name));
+      .filter((candidate) => Boolean(candidate.candidateId || candidate.name || candidate.phone || candidate.email));
 
     const companies: CompanySummary[] = distinctExactRows(companyTable.rows, row => row.values)
       .map((row) => {
@@ -1934,7 +1935,7 @@ export async function readMockInterviewWorkbook(selectedSheet?: string) {
     const results = [];
     for (let start=0; start<tabs.length; start+=5) {
       const batch=tabs.slice(start,start+5);
-      const response=await sheets.spreadsheets.values.batchGet({spreadsheetId, ranges:batch.map(tab=>a1SheetRange(tab.properties!.title!, "A:"+columnLetter(Math.max(0,(tab.properties?.gridProperties?.columnCount ?? 26)-1)))), valueRenderOption:"FORMATTED_VALUE"});
+      const response=await sheets.spreadsheets.values.batchGet({spreadsheetId, ranges:batch.map(tab=>a1SheetRange(tab.properties!.title!, "A1:"+columnLetter(Math.max(0,(tab.properties?.gridProperties?.columnCount ?? 26)-1)))), majorDimension:"ROWS", valueRenderOption:"FORMATTED_VALUE"});
       if(response.data.valueRanges?.length!==batch.length) throw new Error("Incomplete spreadsheet response");
       for(const [index,tab] of batch.entries()) {
         results.push({sheetName:tab.properties!.title!, rows:(response.data.valueRanges?.[index]?.values ?? []).map(row=>row.map(value=>String(value??""))), basicFilter:Boolean(tab.basicFilter), filterViews:(tab.filterViews??[]).map(view=>({title:view.title??"Unnamed filter",id:view.filterViewId??null}))});

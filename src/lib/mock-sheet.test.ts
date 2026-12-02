@@ -84,3 +84,15 @@ it("retains all 270 Sheet9 outreach rows including sparse records",()=>{
  expect(result.records.filter(r=>r.interviewState==="Booked (completion unknown)")).toHaveLength(16);
  expect(result.records[9]?.name).toBe("Synthetic candidate 9");
 });
+
+ it("uses one column mapping for Sheet9 reads and edits",()=>{
+ const headers=["S.No","Name","Phn no","Email id","Course","Month","Calling date","Message","Calling status","Calling remark","Booked Date","Time slot","Interview status","Pending/cancellation reason","Feedback","CV received"];
+ const row=["1","","9000000001","","Product Management","June","","","booked","","03/12/2026","03:30:00","","","",""];
+ const result=parseMockSheet("Sheet9",[headers,row]);
+ expect(result.headerCount).toBe(1); expect(result.records).toHaveLength(1);
+ expect(result.records[0]?.editableFields).toHaveLength(15);
+ expect(resolveMockColumn(headers,"callingStatus")).toBe(8);
+ expect(resolveMockColumn(headers,"feedback")).toBe(14);
+ expect(resolveMockColumn(headers,"cvReceived")).toBe(15);
+ expect(resolveMockColumn([...headers,"Email"],"email")).toBe(-1);
+ });
