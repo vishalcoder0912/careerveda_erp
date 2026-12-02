@@ -1,11 +1,8 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { SharedWithMe } from "@/components/app/SharedWithMe";
 
+// Parent workspace requires an authenticated member. Legacy sharing permissions
+// are checked inside the component; candidate shares use server-side row grants.
 export const Route = createFileRoute("/_app/app/shared")({
-  beforeLoad: ({ context }) => {
-    if (context.profile.role !== "admin" && !context.profile.navPermissions.shared) {
-      throw redirect({ to: "/app" });
-    }
-  },
   component: SharedWithMe,
 });

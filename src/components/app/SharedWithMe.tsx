@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { format, isToday, isYesterday, parseISO } from "date-fns";
 import { ArrowRight, CalendarDays, Share2 } from "lucide-react";
+import { AdminMockInterviews } from "@/components/app/AdminMockInterviews";
+import { useSessionProfile } from "@/lib/auth/session-context";
 import { getCandidateSharingView } from "@/lib/backend/candidate-sharing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,10 +59,21 @@ function dayLabel(value: string | null): string {
 }
 
 export function SharedWithMe() {
+  const profile=useSessionProfile();
+  const [legacy,setLegacy]=useState(false);
+  const legacyAllowed=profile.role==="admin"||profile.navPermissions.shared;
+  return <div className="min-w-0 space-y-4">
+    <div><h1 className="text-2xl font-semibold tracking-tight text-slate-950">Shared With Me</h1><p className="mt-1 text-sm text-slate-500">Mock interview candidates shared directly with your account, including your work instructions and edit permissions.</p></div>
+    <div className="flex flex-wrap items-center gap-2"><Button type="button" variant={legacy?"outline":"default"} onClick={()=>setLegacy(false)}>Shared candidates (MongoDB)</Button>{legacyAllowed&&<Button type="button" variant={legacy?"default":"outline"} onClick={()=>setLegacy(true)}>Other shared resources (Google Sheets)</Button>}</div>
+    {legacy&&legacyAllowed?<LegacySharedResources/>:<AdminMockInterviews mode="shared"/>}
+  </div>;
+}
+function LegacySharedResources() {
+  const profile=useSessionProfile();
   const [range, setRange] = useState<ShareDateRange>("all");
   const [sort, setSort] = useState<ShareSort>("newest");
   const viewQ = useQuery({
-    queryKey: ["candidates-pipeline"],
+    queryKey: ["candidates-pipeline", profile.id],
     queryFn: () => getCandidateSharingView(),
     refetchOnWindowFocus: false,
   });
@@ -104,7 +117,7 @@ export function SharedWithMe() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-950">Shared With Me</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-950">Other shared resources · Google Sheets</h1>
         <p className="mt-1 text-sm text-slate-500">
           Candidate and company rows explicitly shared with you or your department. Details come
           from the live Google Sheet, and updates are saved back to it.

@@ -13,8 +13,11 @@ import {
   ContactRound,
   UsersRound,
   CalendarCheck2,
+  Building2,
 } from "lucide-react";
 import { logoutFn } from "@/lib/backend/auth";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getMyMockSheetAccess } from "@/lib/backend/mock-access";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useSessionProfile } from "@/lib/auth/session-context";
@@ -43,7 +46,8 @@ const adminNav: NavItem[] = [
   { to: "/admin/eods", label: "EOD Reports", icon: FileText },
   { to: "/admin/activity", label: "Activity Logs", icon: Activity },
   { to: "/candidates", label: "Candidates", icon: ContactRound },
-  { to: "/students", label: "students", icon: UsersRound },
+  { to: "/admin/companies", label: "Companies", icon: Building2 },
+  { to: "/students", label: "Students", icon: UsersRound },
   { to: "/sheets", label: "Google Sheets", icon: Sheet },
   hrInterviewsNav,
   { to: "/admin/settings", label: "Settings", icon: Settings },
@@ -55,9 +59,8 @@ const memberNav: NavItem[] = [
   { to: "/app/submit-eod", label: "Submit EOD", icon: ClipboardList },
   { to: "/app/reports", label: "My Reports", icon: FileText },
   { to: "/app/activity", label: "My Activity", icon: Activity },
-  { to: "/app/shared", label: "Shared With Me", icon: Share2, permission: "shared" },
+  { to: "/app/shared", label: "Shared With Me", icon: Share2 },
   { to: "/candidates", label: "Candidates", icon: ContactRound, permission: "candidates" },
-  { to: "/students", label: "students", icon: UsersRound, permission: "sheets" },
   { to: "/sheets", label: "Google Sheets", icon: Sheet, permission: "sheets" },
   hrInterviewsNav,
 ];
@@ -65,15 +68,30 @@ const memberNav: NavItem[] = [
 export function AppShell() {
   const profile = useSessionProfile();
   const router = useRouter();
+  const qc=useQueryClient();
+  const mockAccess=useQuery({queryKey:["mock-sheet-access",profile.id],queryFn:()=>getMyMockSheetAccess(),enabled:profile.role!=="admin",refetchInterval:15000,staleTime:0});
+  const sheetShared=!mockAccess.error&&!!mockAccess.data&&mockAccess.data.access!=="none";
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const nav = (profile.role === "admin" ? adminNav : memberNav).filter(
     (item) =>
-      (!item.permission || profile.navPermissions?.[item.permission]) &&
-      (!item.show || item.show(profile)),
+      (!item.permission || profile.navPermissions?.[item.permission] || (item.to==="/candidates"&&sheetShared)) &&
+      (!item.show || item.show(profile) || (item.to==="/hr-interviews"&&sheetShared)),
   );
 
   async function logout() {
     await logoutFn();
+    await qc.cancelQueries({queryKey:["admin-mock-interviews"]});
+    qc.removeQueries({queryKey:["admin-mock-interviews"]});
+    qc.removeQueries({queryKey:["mock-sheet-access"]});
+    qc.removeQueries({queryKey:["mock-sheet-recipients"]});
+    await qc.cancelQueries({queryKey:["company-applications"]});
+    qc.removeQueries({queryKey:["company-applications"]});
+    await qc.cancelQueries({queryKey:["student-profile"]});
+    await qc.cancelQueries({queryKey:["students"]});
+    await qc.cancelQueries({queryKey:["student-source-options"]});
+    qc.removeQueries({queryKey:["student-source-options"]});
+    qc.removeQueries({queryKey:["student-profile"]});
+    qc.removeQueries({queryKey:["students"]});
     await router.invalidate();
     await router.navigate({ to: "/login" });
   }

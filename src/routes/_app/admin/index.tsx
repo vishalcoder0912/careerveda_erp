@@ -1,6 +1,8 @@
 import { AdminMockInterviews } from "@/components/app/AdminMockInterviews";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { listCompanyDirectory } from "@/lib/backend/company-applications";
+import { useSessionProfile } from "@/lib/auth/session-context";
 import { getAdminDashboard } from "@/lib/backend/admin";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -31,6 +33,8 @@ function Stat({ label, value }: { label: string; value: number }) {
 }
 
 function AdminDashboard() {
+  const profile=useSessionProfile();
+  const companiesQ=useQuery({queryKey:["company-applications",profile.id,"directory"],queryFn:()=>listCompanyDirectory(),refetchOnWindowFocus:true,staleTime:0});
   const { data, isLoading, error } = useQuery({
     queryKey: ["admin-dashboard"],
     queryFn: () => getAdminDashboard(),
@@ -62,6 +66,7 @@ function AdminDashboard() {
         <Stat label="EOD submitted" value={stats.eodSubmitted} />
         <Stat label="EOD not submitted" value={stats.eodNotSubmitted} />
       </div>
+      <Card className="border-slate-200 shadow-none"><CardHeader className="flex flex-row items-center justify-between gap-3"><div><CardTitle className="text-base">Company applications</CardTitle><p className="text-xs text-muted-foreground">Imported company placement records in MongoDB</p></div><Link to="/admin/companies" className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted">Open Companies</Link></CardHeader><CardContent>{companiesQ.error?<p role="alert" className="text-sm text-red-700">Unable to load company records: {companiesQ.error.message}</p>:companiesQ.isLoading?<p className="text-sm text-muted-foreground">Loading company records…</p>:<div className="grid gap-3 sm:grid-cols-2"><Stat label="Companies" value={companiesQ.data?.length??0}/><Stat label="Application submissions" value={companiesQ.data?.reduce((n,r)=>n+r.submissions,0)??0}/></div>}</CardContent></Card>
       <AdminMockInterviews />
       <Card className="border-slate-200 shadow-none">
         <CardHeader>

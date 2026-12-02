@@ -19,3 +19,11 @@ export function canAccessHrInterviews(profile: {
     HR_INTERVIEW_ALLOWED_EMAILS.some((allowed) => allowed.toLowerCase() === email)
   );
 }
+
+/** Department-specific CRM presentation; record permissions remain separate. */
+export function candidateActivityScope(profile:{role:string;department:string|null}){
+  if(profile.role==="admin")return {calling:true,interviews:true};
+  if(profile.department==="Backend")return {calling:true,interviews:false};
+  if(profile.department==="HR")return {calling:false,interviews:true};
+  return {calling:true,interviews:true};
+}

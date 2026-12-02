@@ -1,317 +1,61 @@
-import { useMemo, useState } from "react";
-import { normalizeSheetText, normalizePhone } from "@/lib/sheet-quality";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarDays, Mail, Phone, RefreshCw, Search, Users } from "lucide-react";
-import { getCustomers } from "@/lib/backend/sheets";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import {useMemo,useState} from "react";
+import {useQuery,useMutation,useQueryClient} from "@tanstack/react-query";
+import {RefreshCw,Database,FileUp} from "lucide-react";
+import {useSessionProfile} from "@/lib/auth/session-context";
+import {listMongoStudents,importMongoStudents} from "@/lib/backend/students-mongo";
+import {StudentProfile} from "@/components/app/StudentProfile";
+import {prepareStudentImport,STUDENT_CSV_HEADERS,type StudentEnrollment,type StudentImportRow} from "@/lib/student-import";
+import {decodeMockImport} from "@/lib/mock-import";
+import {normalizePhone,normalizeSheetText} from "@/lib/sheet-quality";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Card,CardHeader,CardTitle,CardContent} from "@/components/ui/card";
+import {Badge} from "@/components/ui/badge";
+const PAGE_SIZE=50;
 
-type Customer = Awaited<ReturnType<typeof getCustomers>>["students"][number];
-
-function Stat({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
-  return (
-    <Card className="border-slate-200 shadow-none">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-xs font-medium text-slate-500">{label}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="truncate text-2xl font-semibold text-slate-950">{value}</div>
-        {hint ? <div className="mt-1 text-[11px] text-slate-400">{hint}</div> : null}
-      </CardContent>
-    </Card>
-  );
-}
-
-export function CustomersWorkspace() {
-  const qc = useQueryClient();
-  const studentsQ = useQuery({
-    queryKey: ["students"],
-    queryFn: () => getCustomers(),
-    // The spreadsheet can be edited outside this portal, so keep the view live.
-    refetchOnWindowFocus: true,
-    refetchInterval: 15_000,
-  });
-
-  const [search, setSearch] = useState("");
-  const [course, setCourse] = useState("all");
-  const [month, setMonth] = useState("all");
-  const [sheet, setSheet] = useState("all");
-
-  const overview = studentsQ.data;
-  const students = useMemo(() => overview?.students ?? [], [overview]);
-  const sheets = useMemo(() => overview?.sheetNames ?? [], [overview]);
-
-  const courses = useMemo(
-    () =>
-      [...new Set(students.map((item) => item.course).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b),
-      ),
-    [students],
-  );
-  const months = useMemo(
-    () =>
-      [...new Set(students.map((item) => item.month).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b),
-      ),
-    [students],
-  );
-
-  const filtered = useMemo(() => {
-    const query = normalizeSheetText(search);
-    return students.filter((item) => {
-      const matchesCourse = course === "all" || normalizeSheetText(item.course) === normalizeSheetText(course);
-      const matchesMonth = month === "all" || normalizeSheetText(item.month) === normalizeSheetText(month);
-      const matchesSheet = sheet === "all" || item.sheetName === sheet;
-      const matchesQuery =
-        !query || (/^[+\d\s()-]+$/.test(query) && normalizePhone(query).length > 0 && normalizePhone(item.phone).includes(normalizePhone(query))) ||
-        [item.name, item.email, item.phone, item.course, item.month, item.sheetName].some((value) =>
-          normalizeSheetText(value).includes(query),
-        );
-      return matchesCourse && matchesMonth && matchesSheet && matchesQuery;
-    });
-  }, [students, course, month, search, sheet]);
-
-  const topCourse = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of students) {
-      if (!item.course) continue;
-      counts.set(item.course, (counts.get(item.course) ?? 0) + 1);
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "—";
-  }, [students]);
-
-  async function refresh() {
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ["students"] }),
-      qc.invalidateQueries({ queryKey: ["google-sheet-tabs"] }),
-    ]);
-  }
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-950">students</h1>
-          <p className="text-sm text-slate-500">
-            Live customer records from the{" "}
-            <span className="font-medium text-slate-700">
-              {sheets.length ? sheets.join(", ") : "customer"}
-            </span>{" "}
-            tabs.
-            {overview?.spreadsheetTitle ? ` Source: ${overview.spreadsheetTitle}.` : ""}
-          </p>
-        </div>
-        <Button variant="outline" size="sm" onClick={refresh} disabled={studentsQ.isFetching}>
-          <RefreshCw className={`h-4 w-4 ${studentsQ.isFetching ? "animate-spin" : ""}`} />
-          {studentsQ.isFetching ? "Refreshing..." : "Refresh"}
-        </Button>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Total students" value={students.length} hint="Rows across customer tabs" />
-        <Stat label="Courses" value={courses.length} hint="Distinct courses" />
-        <Stat label="Months" value={months.length} hint="Distinct intake months" />
-        <Stat label="Top course" value={topCourse} hint="Most students enrolled" />
-      </div>
-
-      <Card className="border-slate-200 shadow-none">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-          <CardTitle className="text-base">Customer records</CardTitle>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            Showing {filtered.length} of {students.length}
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-2">
-              <Label htmlFor="customer-search">Search</Label>
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-                <Input
-                  id="customer-search"
-                  className="pl-8"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Name, email, phone..."
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="customer-course">Course</Label>
-              <Select value={course} onValueChange={setCourse}>
-                <SelectTrigger id="customer-course">
-                  <SelectValue placeholder="All courses" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All courses</SelectItem>
-                  {courses.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {value}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="customer-month">Month</Label>
-              <Select value={month} onValueChange={setMonth}>
-                <SelectTrigger id="customer-month">
-                  <SelectValue placeholder="All months" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All months</SelectItem>
-                  {months.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {value}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="customer-sheet">Sheet tab</Label>
-              <Select value={sheet} onValueChange={setSheet}>
-                <SelectTrigger id="customer-sheet">
-                  <SelectValue placeholder="All tabs" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All tabs</SelectItem>
-                  {sheets.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {value}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {studentsQ.isLoading ? (
-            <div className="py-8 text-center text-sm text-slate-500">Loading students...</div>
-          ) : null}
-          {studentsQ.error ? (
-            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              {(studentsQ.error as Error).message}
-            </div>
-          ) : null}
-          {!studentsQ.isLoading && !studentsQ.error && students.length === 0 ? (
-            <div className="py-8 text-center text-sm text-slate-500">
-              No customer rows found in {sheets.length ? sheets.join(", ") : "the customer"} tabs
-              yet.
-            </div>
-          ) : null}
-          {!studentsQ.isLoading &&
-          !studentsQ.error &&
-          students.length > 0 &&
-          filtered.length === 0 ? (
-            <div className="py-8 text-center text-sm text-slate-500">
-              No students match these filters.
-            </div>
-          ) : null}
-
-          {filtered.length ? (
-            <div className="overflow-x-auto rounded-md border border-slate-200">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Sheet</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Course</TableHead>
-                    <TableHead>Month</TableHead>
-                    <TableHead className="text-right">Sheet row</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map((item) => (
-                    <TableRow key={`${item.sheetName}-${item.rowNumber}-${item.email}`}>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Users className="h-4 w-4 shrink-0 text-slate-400" />
-                          <span className="font-medium text-slate-900">{item.name || "—"}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="text-[10px]">
-                          {item.sheetName}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {item.email ? (
-                          <a
-                            className="flex items-center gap-1.5 text-blue-800 hover:underline"
-                            href={`mailto:${item.email}`}
-                          >
-                            <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                            {item.email}
-                          </a>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {item.phone ? (
-                          <span className="flex items-center gap-1.5">
-                            <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                            {item.phone}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {item.course ? (
-                          <Badge
-                            variant="secondary"
-                            className="bg-blue-100 text-blue-800 hover:bg-blue-100"
-                          >
-                            <BookOpen className="mr-1 h-3 w-3" />
-                            {item.course}
-                          </Badge>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {item.month ? (
-                          <span className="flex items-center gap-1.5">
-                            <CalendarDays className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                            {item.month}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right text-xs text-slate-400">
-                        {item.rowNumber}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-    </div>
-  );
+export function CustomersWorkspace(){
+ const profile=useSessionProfile(),qc=useQueryClient();
+ const [selected,setSelected]=useState<StudentEnrollment|null>(null);
+ const [search,setSearch]=useState(""),[course,setCourse]=useState(""),[month,setMonth]=useState(""),[page,setPage]=useState(0);
+ const [input,setInput]=useState(""),[filename,setFilename]=useState(""),[fileError,setFileError]=useState("");
+ const [progress,setProgress]=useState({processed:0,inserted:0,existing:0});
+ const q=useQuery({queryKey:["students",profile.id],queryFn:()=>listMongoStudents(),enabled:profile.role==="admin",retry:false,staleTime:0,refetchOnMount:"always",refetchOnWindowFocus:true,refetchInterval:query=>query.state.error?false:15000});
+ const students=useMemo(()=>q.error?[]:q.data?.students??[],[q.data,q.error]);
+ const courses=useMemo(()=>[...new Set(students.map(r=>r.course).filter(Boolean))].sort(),[students]);
+ const months=useMemo(()=>[...new Set(students.map(r=>r.month).filter(Boolean))].sort(),[students]);
+ const filtered=useMemo(()=>{const s=normalizeSheetText(search);return students.filter(r=>(!course||r.course===course)&&(!month||r.month===month)&&(!s||[r.name,r.email,r.phone,r.course,r.month].some(v=>normalizeSheetText(v).includes(s))||(/^[+\d\s().-]+$/.test(s)&&!!normalizePhone(s)&&normalizePhone(r.phone).includes(normalizePhone(s)))));},[students,search,course,month]);
+ const pages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE)),currentPage=Math.min(page,pages-1);
+ const preview=useMemo(()=>{if(!input.trim())return {data:null,error:""};try{return {data:prepareStudentImport(input),error:""};}catch(e){return {data:null,error:e instanceof Error?e.message:"Invalid student CSV"};}},[input]);
+ const ingest=useMutation({mutationFn:async()=>{
+  if(!preview.data)throw new Error("Choose a valid student file.");
+  let processed=0,inserted=0,existing=0;setProgress({processed,inserted,existing});
+  const batches:StudentImportRow[][]=[];let batch:StudentImportRow[]=[],size=0;
+  for(const row of preview.data.rows){const bytes=new TextEncoder().encode(JSON.stringify(row)).byteLength+64;if(batch.length&&(batch.length>=25||size+bytes>64000)){batches.push(batch);batch=[];size=0;}batch.push(row);size+=bytes;}if(batch.length)batches.push(batch);
+  for(const rows of batches){const r=await importMongoStudents({data:{rows}});processed+=rows.length;inserted+=r.inserted;existing+=r.existing;setProgress({processed,inserted,existing});}
+  return {inserted,existing};
+ },onSuccess:()=>{setSearch("");setCourse("");setMonth("");setPage(0);setSelected(null);},onSettled:async()=>{await Promise.all([qc.invalidateQueries({queryKey:["students"]}),qc.invalidateQueries({queryKey:["student-profile"]})]);}});
+ function clear(){setInput("");setFilename("");setFileError("");ingest.reset();setProgress({processed:0,inserted:0,existing:0});}
+ if(profile.role!=="admin")return <p>Admin access required.</p>;
+ return <div className="min-w-0 space-y-5">
+  <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">Students</h1><p className="text-sm text-muted-foreground">Live enrollment records from MongoDB · crm_students. No Google Sheets connection required.</p>{q.data&&!q.error&&<p className="text-xs text-muted-foreground">Last database read: {new Date(q.data.generatedAt).toLocaleString()}</p>}</div><Button variant="outline" disabled={q.isFetching} onClick={()=>{void q.refetch();void qc.invalidateQueries({queryKey:["student-profile"]});}}><RefreshCw className={q.isFetching?"size-4 animate-spin":"size-4"}/> Refresh</Button></div>
+  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[["Enrollment records",students.length],["Courses",courses.length],["Intake months",months.length],["Records requiring review",students.filter(r=>r.dataQuality.length).length]].map(([label,n])=><Card key={label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="text-2xl font-semibold">{q.error?"Unavailable":q.isLoading?"Loading":n}</p></CardContent></Card>)}</div>
+  <Card><CardHeader><CardTitle className="flex items-center gap-2"><FileUp className="size-5"/> Import student register</CardTitle><p className="text-sm text-muted-foreground">Same five-column CSV format: Customer Name, Customer Email, Customer Phone, Course, Month. Missing contacts are retained for review. Existing enrollments are preserved.</p></CardHeader><CardContent className="space-y-3">
+   <Button variant="outline" size="sm" onClick={()=>{const url=URL.createObjectURL(new Blob(["\uFEFF"+STUDENT_CSV_HEADERS.join(",")+"\r\n"],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="students-template.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Download CSV template</Button>
+   <Input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" disabled={ingest.isPending} onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;clear();try{if(file.size>4000000)throw new Error("File exceeds 4 MB.");setInput(decodeMockImport(new Uint8Array(await file.arrayBuffer())));setFilename(file.name);}catch(err){setFileError(err instanceof Error?err.message:"Unable to read file.");}}}/>
+   <p className="text-xs text-muted-foreground">{filename||"CSV UTF-8 / TSV · 4 MB · 5,000 enrollments per upload"}</p>
+   <textarea aria-label="Paste student CSV or TSV" className="w-full rounded-md border bg-background p-3 text-sm" rows={3} placeholder="Or paste student spreadsheet cells including the five headings…" value={input} disabled={ingest.isPending} onChange={e=>{setInput(e.target.value);setFilename("");setFileError("");ingest.reset();setProgress({processed:0,inserted:0,existing:0});}}/>
+   {(fileError||preview.error)&&<p role="alert" className="text-sm text-red-700">{fileError||preview.error}</p>}
+   {preview.data&&<div className="rounded-md border p-3 space-y-2"><p className="font-medium">{preview.data.rows.length} valid enrollments · {preview.data.duplicates} identical duplicates skipped · {preview.data.flagged} require review</p><div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead><tr>{STUDENT_CSV_HEADERS.map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead><tbody>{preview.data.rows.slice(0,3).map((r,i)=><tr key={i}>{[r.name,r.email,r.phone,r.course,r.month].map((v,j)=><td className="border-t p-2" key={j}>{v||"NA"}</td>)}</tr>)}</tbody></table></div></div>}
+   <div className="flex flex-wrap gap-2"><Button disabled={!preview.data||!!fileError||ingest.isPending} onClick={()=>ingest.mutate()}>{ingest.isPending?"Saving…":"Import into MongoDB"}</Button><Button variant="outline" disabled={ingest.isPending} onClick={clear}>Clear</Button></div>
+   {(ingest.isPending||ingest.isSuccess||ingest.error)&&<p role="status" className="text-sm">{progress.processed} confirmed · {progress.inserted} inserted · {progress.existing} existing preserved.</p>}
+   {ingest.error&&<p role="alert" className="text-sm text-red-700">{ingest.error.message} Confirmed batches remain saved; retry safely.</p>}
+  </CardContent></Card>
+  <Card><CardHeader><CardTitle className="flex items-center gap-2"><Database className="size-5"/> Student directory</CardTitle><p className="text-sm text-muted-foreground">Search by name, phone or email and view company applications and mock interview feedback.</p></CardHeader><CardContent className="space-y-3">
+   <div className="grid gap-2 sm:grid-cols-3"><Input placeholder="Search student name, email, phone…" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/><select aria-label="Course" className="rounded-md border bg-background p-2" value={course} onChange={e=>{setCourse(e.target.value);setPage(0);}}><option value="">All courses</option>{courses.map(c=><option key={c}>{c}</option>)}</select><select aria-label="Intake month" className="rounded-md border bg-background p-2" value={month} onChange={e=>{setMonth(e.target.value);setPage(0);}}><option value="">All months</option>{months.map(m=><option key={m}>{m}</option>)}</select></div>
+   {q.error?<p role="alert" className="rounded-md border border-red-200 p-3 text-sm text-red-700">Unable to read MongoDB student records: {q.error.message}</p>:q.isLoading?<p>Loading students…</p>:<><p className="text-xs text-muted-foreground">{filtered.length} of {students.length} enrollment records</p>{!filtered.length&&<p className="text-sm">{students.length?"No matching students. Clear filters.":"No student enrollments saved yet. Import the student CSV above."}</p>}</>}
+   {filtered.length>0&&<div className="overflow-x-auto rounded-md border"><table className="min-w-[800px] w-full text-sm text-left"><thead className="bg-muted/30"><tr>{["Name","Email","Phone","Course","Month","Data quality","Student 360"].map(h=><th className="p-3 text-xs" key={h}>{h}</th>)}</tr></thead><tbody>{filtered.slice(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE).map(r=><tr className="border-t" key={r.id}><td className="p-3 font-medium">{r.name||"Name not recorded"}</td><td className="p-3">{r.email||"NA"}</td><td className="p-3">{r.phone||"NA"}</td><td className="p-3">{r.course||"NA"}</td><td className="p-3">{r.month||"NA"}</td><td className="p-3">{r.dataQuality.length?<Badge variant="outline" title={r.dataQuality.join(", ")}>Needs review</Badge>:<span className="text-xs text-muted-foreground">Complete</span>}</td><td className="p-3"><Button size="sm" variant="outline" onClick={()=>setSelected(r)}>View profile</Button></td></tr>)}</tbody></table></div>}
+   <div className="flex items-center justify-between"><Button variant="outline" size="sm" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Previous</Button><p className="text-xs">Page {currentPage+1} of {pages}</p><Button variant="outline" size="sm" disabled={currentPage+1>=pages} onClick={()=>setPage(currentPage+1)}>Next</Button></div>
+  </CardContent></Card>
+  <StudentProfile student={selected} onClose={()=>setSelected(null)}/>
+ </div>;
 }

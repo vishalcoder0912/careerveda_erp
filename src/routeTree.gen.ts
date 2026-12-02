@@ -20,6 +20,7 @@ import { Route as AppSheetsRouteImport } from "./routes/_app/sheets";
 import { Route as AppStudentsRouteImport } from "./routes/_app/students";
 import { Route as AppAdminIndexRouteImport } from "./routes/_app/admin/index";
 import { Route as AppAdminActivityRouteImport } from "./routes/_app/admin/activity";
+import { Route as AppAdminCompaniesRouteImport } from "./routes/_app/admin/companies";
 import { Route as AppAdminEodsRouteImport } from "./routes/_app/admin/eods";
 import { Route as AppAdminSettingsRouteImport } from "./routes/_app/admin/settings";
 import { Route as AppAdminSheetsRouteImport } from "./routes/_app/admin/sheets";
@@ -85,6 +86,11 @@ const AppAdminIndexRoute = AppAdminIndexRouteImport.update({
 const AppAdminActivityRoute = AppAdminActivityRouteImport.update({
   id: "/activity",
   path: "/activity",
+  getParentRoute: () => AppAdminRoute,
+} as any);
+const AppAdminCompaniesRoute = AppAdminCompaniesRouteImport.update({
+  id: "/companies",
+  path: "/companies",
   getParentRoute: () => AppAdminRoute,
 } as any);
 const AppAdminEodsRoute = AppAdminEodsRouteImport.update({
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   "/sheets": typeof AppSheetsRoute;
   "/students": typeof AppStudentsRoute;
   "/admin/activity": typeof AppAdminActivityRoute;
+  "/admin/companies": typeof AppAdminCompaniesRoute;
   "/admin/eods": typeof AppAdminEodsRoute;
   "/admin/settings": typeof AppAdminSettingsRoute;
   "/admin/sheets": typeof AppAdminSheetsRoute;
@@ -180,6 +187,7 @@ export interface FileRoutesByTo {
   "/sheets": typeof AppSheetsRoute;
   "/students": typeof AppStudentsRoute;
   "/admin/activity": typeof AppAdminActivityRoute;
+  "/admin/companies": typeof AppAdminCompaniesRoute;
   "/admin/eods": typeof AppAdminEodsRoute;
   "/admin/settings": typeof AppAdminSettingsRoute;
   "/admin/sheets": typeof AppAdminSheetsRoute;
@@ -206,6 +214,7 @@ export interface FileRoutesById {
   "/_app/sheets": typeof AppSheetsRoute;
   "/_app/students": typeof AppStudentsRoute;
   "/_app/admin/activity": typeof AppAdminActivityRoute;
+  "/_app/admin/companies": typeof AppAdminCompaniesRoute;
   "/_app/admin/eods": typeof AppAdminEodsRoute;
   "/_app/admin/settings": typeof AppAdminSettingsRoute;
   "/_app/admin/sheets": typeof AppAdminSheetsRoute;
@@ -232,6 +241,7 @@ export interface FileRouteTypes {
     | "/sheets"
     | "/students"
     | "/admin/activity"
+    | "/admin/companies"
     | "/admin/eods"
     | "/admin/settings"
     | "/admin/sheets"
@@ -254,6 +264,7 @@ export interface FileRouteTypes {
     | "/sheets"
     | "/students"
     | "/admin/activity"
+    | "/admin/companies"
     | "/admin/eods"
     | "/admin/settings"
     | "/admin/sheets"
@@ -279,6 +290,7 @@ export interface FileRouteTypes {
     | "/_app/sheets"
     | "/_app/students"
     | "/_app/admin/activity"
+    | "/_app/admin/companies"
     | "/_app/admin/eods"
     | "/_app/admin/settings"
     | "/_app/admin/sheets"
@@ -377,6 +389,13 @@ declare module "@tanstack/react-router" {
       path: "/activity";
       fullPath: "/admin/activity";
       preLoaderRoute: typeof AppAdminActivityRouteImport;
+      parentRoute: typeof AppAdminRoute;
+    };
+    "/_app/admin/companies": {
+      id: "/_app/admin/companies";
+      path: "/companies";
+      fullPath: "/admin/companies";
+      preLoaderRoute: typeof AppAdminCompaniesRouteImport;
       parentRoute: typeof AppAdminRoute;
     };
     "/_app/admin/eods": {
@@ -480,6 +499,7 @@ const AppAdminTeamRouteWithChildren = AppAdminTeamRoute._addFileChildren(
 
 interface AppAdminRouteChildren {
   AppAdminActivityRoute: typeof AppAdminActivityRoute;
+  AppAdminCompaniesRoute: typeof AppAdminCompaniesRoute;
   AppAdminEodsRoute: typeof AppAdminEodsRoute;
   AppAdminSettingsRoute: typeof AppAdminSettingsRoute;
   AppAdminSheetsRoute: typeof AppAdminSheetsRoute;
@@ -490,6 +510,7 @@ interface AppAdminRouteChildren {
 
 const AppAdminRouteChildren: AppAdminRouteChildren = {
   AppAdminActivityRoute: AppAdminActivityRoute,
+  AppAdminCompaniesRoute: AppAdminCompaniesRoute,
   AppAdminEodsRoute: AppAdminEodsRoute,
   AppAdminSettingsRoute: AppAdminSettingsRoute,
   AppAdminSheetsRoute: AppAdminSheetsRoute,
