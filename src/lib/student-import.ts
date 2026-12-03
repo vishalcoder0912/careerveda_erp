@@ -1,4 +1,5 @@
 import {readDelimited} from "./mock-import";
+import {enrollmentEmailKey} from "./duplicate-email";
 import {headerKey,normalizeSheetText,normalizePhone} from "./sheet-quality";
 import {isMissingMockValue,normalizeIntakeMonth} from "./mock-sheet";
 
@@ -25,6 +26,9 @@ export function studentPhoneKey(s:string){
 export function validateStudentImportRow(row:StudentImportRow){
  if(studentFields.some(k=>typeof row[k]!=="string"||row[k].length>500))throw new Error("Each field must contain at most 500 characters.");
  if(![row.name,row.email,row.phone].some(v=>cleanStudentValue(v)))throw new Error("At least one name, email or phone is required.");
+}
+export function studentDuplicateKey(student:{email:string;course:string;month:string;identity:string}){
+ return enrollmentEmailKey(student.email,student.course,student.month)||student.identity;
 }
 export function normalizeStudentEnrollment(input:StudentImportRow){
  const raw=Object.fromEntries(studentFields.map(k=>[k,cleanStudentValue(input[k])])) as StudentImportRow;
@@ -72,8 +76,9 @@ export function prepareStudentImport(input:string){
   const record=Object.fromEntries(studentFields.map((k,j)=>[k,cleanStudentValue(row[indices![j]!]??"")])) as StudentImportRow;
   let normalized:ReturnType<typeof normalizeStudentEnrollment>;
   try{normalized=normalizeStudentEnrollment(record);}catch(e){throw new Error("Row "+(i+1)+": "+(e instanceof Error?e.message:"Invalid student"));}
-  if(seen.has(normalized.identity)){duplicates++;continue;}
-  seen.add(normalized.identity);rows.push(record);
+  const duplicateKey=studentDuplicateKey(normalized);
+  if(seen.has(duplicateKey)){duplicates++;continue;}
+  seen.add(duplicateKey);rows.push(record);
   if(normalized.dataQuality.length)flagged++;
   if(rows.length>5000)throw new Error("Import at most 5,000 enrollments per file.");
  }

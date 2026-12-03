@@ -4,6 +4,9 @@ import { getCollection } from "./mongo";
 import { parseStudentSource, selectStudentSource, StudentSourceError, inspectStudentSource } from "@/lib/student-source";
 import { distinctExactRows, matchSheetHeader, normalizeSheetText } from "@/lib/sheet-quality";
 import type { SessionUser } from "./auth";
+import { candidateEmailColumns, findDuplicateEmailRow } from "@/lib/duplicate-email";
+import { AppError } from "./security";
+import { withSheetWriteLock } from "./sheet-write-lock";
 
 const SHEETS_SCOPES = ["https://www.googleapis.com/auth/spreadsheets"];
 const CREDENTIAL_SOURCES = [
@@ -338,8 +341,46 @@ async function readSheetTables(
   });
 }
 
+/** Only person register tabs enforce one email per row. Application and
+ * interview history can legitimately contain repeated participants. */
+export function candidateEmailLayout(name: string, headers: string[]) {
+  const hasHistoryColumns = headers.some(header =>
+    /^(company name|company|app id|application id|interview id|assignment id|share id)$/i.test(header.trim()));
+  const knownIntake = CANDIDATE_INTAKE_TABS.some(tab => rowKey(tab) === rowKey(name));
+  const hasNamedColumns = ["Name", "Email", "Phone", "Phn no", "Course", "Month"].some(label =>
+    findHeaderIndex(headers, label) >= 0) || candidateEmailColumns(headers).length > 0;
+  const headerless = knownIntake && !hasHistoryColumns && !hasNamedColumns && headers.length > 0;
+  const columns = candidateEmailColumns(headers, headerless);
+  const isRegister = !hasHistoryColumns && (isCandidateSourceSheet(name, headers) ||
+    (findHeaderIndex(headers, "Name") >= 0 && columns.length > 0));
+  return { columns: isRegister ? columns : [], headerless };
+}
+
+async function guardCandidateEmailWrite<T>(
+  values: string[],
+  sheetOverride: string | null | undefined,
+  editingRow: number | undefined,
+  write: () => Promise<T>,
+): Promise<T> {
+  const sample = await readSheetRows(1, sheetOverride);
+  if (!candidateEmailLayout(sample.sheetName, sample.headers).columns.length) return write();
+  const key = JSON.stringify([requireSheetsConfig().spreadsheetId, sample.sheetName.toLowerCase()]);
+  return withSheetWriteLock(key, async () => {
+    const table = await readSheetRows(null, sample.sheetName);
+    const { columns, headerless } = candidateEmailLayout(table.sheetName, table.headers);
+    if (!columns.length) throw new AppError("Candidate sheet columns changed. Refresh and retry.", 409);
+    const rows = headerless ? [{ rowNumber: 1, values: table.headers }, ...table.rows] : table.rows;
+    const duplicate = findDuplicateEmailRow(columns, rows, values, editingRow);
+    if (duplicate !== null) {
+      throw new AppError("Duplicate email: a candidate already exists on row " + duplicate +
+        ". Open the existing candidate instead of adding another record.", 409);
+    }
+    return write();
+  });
+}
+
 export async function appendSheetRow(values: string[], sheetOverride?: string | null) {
-  return withFriendlyError(async () => {
+  return guardCandidateEmailWrite(values, sheetOverride, undefined, () => withFriendlyError(async () => {
     const { sheets, spreadsheetId, sheetName: name } = await getSheetsClient(sheetOverride);
     const response = await sheets.spreadsheets.values.append({
       spreadsheetId,
@@ -354,7 +395,7 @@ export async function appendSheetRow(values: string[], sheetOverride?: string | 
       updatedRows: response.data.updates?.updatedRows ?? 0,
       sheetName: name,
     };
-  });
+  }));
 }
 
 export async function updateSheetRow(
@@ -362,7 +403,7 @@ export async function updateSheetRow(
   values: string[],
   sheetOverride?: string | null,
 ) {
-  return withFriendlyError(async () => {
+  return guardCandidateEmailWrite(values, sheetOverride, rowNumber, () => withFriendlyError(async () => {
     const { sheets, spreadsheetId, sheetName: name } = await getSheetsClient(sheetOverride);
     const response = await sheets.spreadsheets.values.update({
       spreadsheetId,
@@ -376,7 +417,7 @@ export async function updateSheetRow(
       updatedRows: response.data.updatedRows ?? 0,
       sheetName: name,
     };
-  });
+  }));
 }
 
 export type ApplicationRowIdentity = {

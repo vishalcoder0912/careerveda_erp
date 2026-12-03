@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   customerRecordsFromTable,
+  candidateEmailLayout,
   isCandidateIntakeTab,
   isCandidatePipelineHeaders,
   isCandidateSourceSheet,
@@ -35,6 +36,15 @@ describe("candidate sheet detection", () => {
     expect(isCandidateSourceSheet("HR Interviews", ["Interview ID", "Candidate Name"])).toBe(false);
     expect(isCandidateSourceSheet("Candidate Shares", ["Share ID", "Candidate Name"])).toBe(false);
     expect(isCandidateSourceSheet("Sheet7", ["Assignment ID", "Sync Status"])).toBe(false);
+  });
+
+  it("uses the correct candidate email column without blocking history records", () => {
+    expect(candidateEmailLayout("Candidates", ["Name", "Phone", "Email", "Mock Status"]))
+      .toEqual({ columns: [2], headerless: false });
+    expect(candidateEmailLayout("Sheet7", ["Sample Student", "", "9900000001", "Course A", "June"]))
+      .toEqual({ columns: [1], headerless: true });
+    expect(candidateEmailLayout("Applications", ["Company Name", "Candidate Name", "Email"]))
+      .toEqual({ columns: [], headerless: false });
   });
 
   it("normalizes a private key copied with literal newline escapes", () => {

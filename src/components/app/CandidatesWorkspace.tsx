@@ -18,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { useSessionProfile } from "@/lib/auth/session-context";
+import { duplicateKeyCounts, normalizedEmail } from "@/lib/duplicate-email";
 import {
   revokeCompanyShare,
   shareCompanyWithRecipient,
@@ -196,6 +197,7 @@ export function CandidatesWorkspace() {
   const candidates = pipeline?.candidates ?? EMPTY_CANDIDATES;
   const tabs = tabsQ.data ?? [];
   const activeSheet = candidateSheet || pipeline?.sheetNames.candidates || "";
+  const duplicateEmails = useMemo(() => duplicateKeyCounts(candidates, candidate => normalizedEmail(candidate.email)), [candidates]);
 
   async function refreshAll() {
     await Promise.all([
@@ -209,7 +211,9 @@ export function CandidatesWorkspace() {
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return candidates.filter((candidate) => {
-      const matchesStatus = status === "all" || candidate.mockStatus.toLowerCase() === status;
+      const matchesStatus = status === "duplicate-email"
+        ? duplicateEmails.has(normalizedEmail(candidate.email))
+        : status === "all" || candidate.mockStatus.toLowerCase() === status;
       const matchesQuery =
         !query ||
         [
@@ -223,7 +227,7 @@ export function CandidatesWorkspace() {
         ].some((value) => value.toLowerCase().includes(query));
       return matchesStatus && matchesQuery;
     });
-  }, [candidates, search, status]);
+  }, [candidates, search, status, duplicateEmails]);
 
   const companyMatches = useMemo<CompanyMatch[]>(() => {
     const query = companySearch.trim().toLowerCase();
@@ -774,6 +778,7 @@ export function CandidatesWorkspace() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All statuses</SelectItem>
+                    {isAdmin && <SelectItem value="duplicate-email">Duplicate emails ({duplicateEmails.size})</SelectItem>}
                     <SelectItem value="passed">Passed</SelectItem>
                     <SelectItem value="needs review">Needs Review</SelectItem>
                     <SelectItem value="pending">Pending</SelectItem>
@@ -813,6 +818,7 @@ export function CandidatesWorkspace() {
                         >
                           <TableCell>
                             <div className="font-medium text-slate-900">{candidate.name}</div>
+                            {isAdmin && duplicateEmails.has(normalizedEmail(candidate.email)) && <Badge variant="outline" className="border-amber-300 text-amber-800">Duplicate email</Badge>}
                           </TableCell>
                           <TableCell className="text-sm text-slate-700">
                             {candidate.role || "—"}
@@ -1719,7 +1725,7 @@ function AddCandidateDialog({
           <DialogTitle>Add candidate</DialogTitle>
           <DialogDescription>
             A new row is appended to the candidate tab ({sheetName || "not configured"}). The list
-            refreshes automatically after saving.
+            refreshes automatically after saving. An email already present in this candidate tab cannot be added again.
           </DialogDescription>
         </DialogHeader>
         {headerQ.isLoading ? (

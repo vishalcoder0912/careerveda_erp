@@ -78,13 +78,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 const documentSecurityHeaders = createServerOnlyFn((nonce?: string) => {
-  const headers = new Headers();
+  const headers: Record<string, string> = {};
   if (!isProduction() || !nonce) return headers;
   const policy = buildNonceCsp(nonce);
   // Report-only is an explicit diagnostic mode, not the production default.
-  headers.set(process.env["CSP_MODE"] === "report-only"
+  headers[process.env["CSP_MODE"] === "report-only"
     ? "Content-Security-Policy-Report-Only"
-    : "Content-Security-Policy", policy);
+    : "Content-Security-Policy"] = policy;
   return headers;
 });
 

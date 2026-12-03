@@ -13,10 +13,11 @@ const getSSROptions = createIsomorphicFn().server(() => {
 
 export const getRouter = () => {
   const queryClient = new QueryClient();
+  const ssr = getSSROptions();
   return createRouter({
     routeTree,
     context: { queryClient },
-    ssr: getSSROptions(),
+    ...(ssr ? { ssr } : {}),
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,
   });

@@ -14,6 +14,11 @@ describe("student CSV import",()=>{
   const p=prepareStudentImport(header+"\nSample,Test@Example.test,+91 9000000001,product management,Feburary\n sample ,test@example.test,9000000001,Product Management,February\nSample,test@example.test,9000000001,Product Management,March");
   expect(p.rows).toHaveLength(2);expect(p.duplicates).toBe(1);
  });
+ it("skips matching email and enrollment even when other contact fields differ",()=>{
+  const p=prepareStudentImport(header+"\nSample,TEST@example.test,9000000001,Product Management,June\nUpdated name,test@example.test,9000000002,Product Management,June\nSample,test@example.test,9000000001,Data Analytics,June");
+  expect(p.rows).toHaveLength(2);expect(p.duplicates).toBe(1);
+  expect(p.rows[0]?.name).toBe("Sample");
+ });
  it("matches the existing Mongosh identity format and keeps invalid contact source values",()=>{
   const n=normalizeStudentEnrollment({name:"Sample",email:"Invalid email",phone:"9000000001 / 9000000002",course:"Business analytics",month:"Feburary"});
   expect(n.identity).toBe(JSON.stringify(["sample","invalid email","9000000001 / 9000000002","business analytics","february"]));

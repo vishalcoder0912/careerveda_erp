@@ -5,7 +5,9 @@ import { assertAdmin } from "./guards";
 import { AppError,requireSameOrigin,withSecurity } from "./security";
 import { getCollection } from "./mongo";
 import { logActivity } from "./activity";
-import { normalizeStudentEnrollment,type StudentEnrollment,type StudentImportRow } from "@/lib/student-import";
+import { normalizeStudentEnrollment,studentDuplicateKey,type StudentEnrollment,type StudentImportRow } from "@/lib/student-import";
+
+import { enrollmentEmailKey } from "@/lib/duplicate-email";
 
 type Context={user?:SessionUser;userId?:string};
 type StudentDoc=Omit<ReturnType<typeof normalizeStudentEnrollment>,"identity">&{
@@ -35,19 +37,40 @@ export const importMongoStudents=createServerFn({method:"POST"}).middleware([req
  const profile=await requireSessionProfile(context);assertAdmin(profile);
  const {createHash}=await import("node:crypto");
  const now=new Date(),docs:StudentDoc[]=[];
- const seen=new Set<string>();
+ const seen=new Set<string>();let existing=0,inserted=0;
  for(const [index,row] of data.rows.entries()){
   let normalized:ReturnType<typeof normalizeStudentEnrollment>;
   try{normalized=normalizeStudentEnrollment(row);}catch(e){throw new AppError("Batch row "+(index+1)+": "+(e instanceof Error?e.message:"Invalid enrollment"),400);}
-  const {identity,...fields}=normalized;
-  const id="student-enrollment:"+createHash("sha256").update(identity).digest("hex");
-  if(seen.has(id))throw new AppError("Duplicate enrollment in import batch.",400);
+  const {identity: _identity,...fields}=normalized;
+  const key=studentDuplicateKey(normalized);
+  const id="student-enrollment:"+createHash("sha256").update(key).digest("hex");
+  if(seen.has(id)){existing++;continue;}
   seen.add(id);
   docs.push({_id:id,...fields,source:{type:"student_csv_import"},createdAt:now,updatedAt:now,importedBy:profile.id});
  }
  const c=await collection();
  await Promise.all([c.createIndex({emailKey:1}),c.createIndex({phoneKey:1}),c.createIndex({nameKey:1}),c.createIndex({course:1,month:1})]);
- const result=await c.bulkWrite(docs.map(doc=>({updateOne:{filter:{_id:doc._id},update:{$setOnInsert:doc},upsert:true}})),{ordered:true});
- await logActivity({actorId:profile.id,action:"student_enrollments_imported",entityType:"student_enrollments",details:{inserted:result.upsertedCount,existing:result.matchedCount}});
- return {inserted:result.upsertedCount,existing:result.matchedCount};
+ // Existing imports used a hash of every field. Check their normalized email
+ // and enrollment before inserting the new deterministic email-based _id.
+ for(const doc of docs){
+  const key=enrollmentEmailKey(doc.email,doc.course,doc.month);
+  if(key){
+   const matches=await c.find({emailKey:doc.emailKey},{projection:{email:1,course:1,month:1}}).toArray();
+   if(matches.some(match=>enrollmentEmailKey(text(match.email),text(match.course),text(match.month))===key)){
+    existing++;continue;
+   }
+  }
+  try{
+   const result=await c.updateOne({_id:doc._id},{$setOnInsert:doc},{upsert:true});
+   inserted+=result.upsertedCount;existing+=result.matchedCount;
+  }catch(error){
+   // A concurrent request may win the unique _id insert race.
+   if(typeof error==="object"&&error!==null&&"code" in error&&error.code===11000&&await c.findOne({_id:doc._id},{projection:{_id:1}})){
+    existing++;continue;
+   }
+   throw error;
+  }
+ }
+ await logActivity({actorId:profile.id,action:"student_enrollments_imported",entityType:"student_enrollments",details:{inserted,existing}});
+ return {inserted,existing};
 }));
